@@ -1,13 +1,14 @@
-from signal_generators import *
-from utility import *
-from filters import *
-from IPython.display import Audio, display
+from __future__ import annotations
+
+from utils.signal_generators import *
+from utils.utility import *
+from utils.filters import *
+
 from scipy.io import wavfile
 from dataclasses import dataclass, field
 from typing import Literal
-from __future__ import annotations
 from matplotlib import pyplot as plt
-
+import numpy as np
 
 # Dataclass for containing configuration parameters of an oscillator
 @dataclass(frozen=True)
@@ -41,11 +42,16 @@ class FilterConfiguration:
     order: int = 4
 
 
+@dataclass(frozen=True)
+class MelodyConfiguration:
+    melody: list[(float, float)] = field(default_factory=list)
+
+
 # Dataclass for containing configuration parameters of a single channel
 @dataclass(frozen=True)
 class ChannelConfiguration:
     type: Literal["sinusoid", "square", "triangle", "sawtooth"]
-    freq: float
+    freq: float | MelodyConfiguration = 0.0
     amp: float = 1.0
     phase: float = 0.0
     duty: float = 0.5
@@ -61,7 +67,7 @@ class SynthesizerConfiguration:
     channels: list[ChannelConfiguration] = field(default_factory=list)
     filters: list[FilterConfiguration] = field(default_factory=list)
     adsr: ADSRConfiguration | None = None
-
+    
 
 class Synthesizer:
     def __init__(self, config):
@@ -70,28 +76,23 @@ class Synthesizer:
         self.adsr_envelopes = []
         self.adsr_signals = []
         self.filtered_signals = []
+        self.t = []
 
     # Generate the sound specified from the provided configuration
-    def generate(self):
+    def generate(self, path):
         self.t  = get_time_vector(self.config.fs, self.config.T_s)
 
         # Generate channel signals
         for channel in self.config.channels:
-            sig = self.get_generated_signal(channel)
+            sig, sig_envelope, envelope = self.get_generated_signal(channel)
 
             self.generated_signals.append(sig)
-
-            envelope = np.array([1 for _ in range(len(self.t))])
-            if channel.adsr != None:
-                adsr_config = channel.adsr
-                _, envelope = generate_adsr(self.config.fs, self.config.T_s, adsr_config.attack, adsr_config.decay, adsr_config.sustain, adsr_config.release)
-                sig = sig * envelope
+            self.adsr_signals.append(sig_envelope)
             self.adsr_envelopes.append(envelope)
-            self.adsr_signals.append(sig)
 
             for filter in channel.filters:
-                sig = self.get_filtered_signal(filter, sig)
-            self.filtered_signals.append(sig)
+                sig_envelope = self.get_filtered_signal(filter, sig_envelope)
+            self.filtered_signals.append(sig_envelope)
 
         # Sum signals
         self.sum_signal = np.array(sum(self.filtered_signals))
@@ -109,8 +110,7 @@ class Synthesizer:
             self.sum_filtered_signal = self.get_filtered_signal(filter, self.sum_filtered_signal)
 
         # Save the output signal and make it playable for the user
-        wavfile.write("sounds/synth_sound.wav", self.config.fs, self.sum_filtered_signal.astype(np.float32))
-        display(Audio(data=f"sounds/synth_sound.wav"))
+        wavfile.write(path, self.config.fs, self.sum_filtered_signal.astype(np.float32))
 
 
     # Plot data from selected stages of the signal generation
@@ -167,16 +167,38 @@ class Synthesizer:
 
     # Generate a signal based on a channel configuration
     def get_generated_signal(self, channel):
-        match channel.type:
-            case "sinusoid":
-                _, sig = generate_sinusoid(channel.freq, self.config.fs, self.config.T_s, channel.phase, channel.amp)
-            case "square":
-                _, sig = generate_square(channel.freq, self.config.fs, self.config.T_s, channel.phase, channel.amp, duty=channel.duty)
-            case "triangle":
-                _, sig = generate_triangle(channel.freq, self.config.fs, self.config.T_s, channel.phase, channel.amp)
-            case "sawtooth":
-                _, sig = generate_sawtooth(channel.freq, self.config.fs, self.config.T_s, channel.phase, channel.amp)
-        return sig
+        sig = np.array([])
+        sig_envelope = np.array([])
+
+        if type(channel.freq) == float or type(channel.freq) == int:
+            _, sig = generate_signal(channel.type, channel.freq, self.config.fs, self.config.T_s, channel.phase, channel.amp, channel.duty)
+        elif type(channel.freq) == MelodyConfiguration:
+            for freq, duration in channel.freq.melody:
+                _, temp_sig = generate_signal(channel.type, freq, self.config.fs, duration, channel.phase, channel.amp, channel.duty)
+                sig = np.concatenate((sig, temp_sig))
+
+                if channel.adsr != None:
+                    adsr_config = channel.adsr
+                    _, envelope = generate_adsr(self.config.fs, duration, adsr_config.attack, adsr_config.decay, adsr_config.sustain, adsr_config.release)
+                    sig_envelope = np.concatenate((sig_envelope, temp_sig * envelope))
+
+
+            if len(sig) > len(self.t):
+                sig = sig[:len(self.t)-1]
+                sig_envelope = sig_envelope[:len(self.t)-1]
+            if len(sig) < len(self.t):
+                sig = np.concatenate((sig, np.zeros(len(self.t) - len(sig))))
+                sig_envelope = np.concatenate((sig_envelope, np.zeros(len(self.t) - len(sig_envelope))))
+
+
+        envelope = np.array([1 for _ in range(len(self.t))])
+        if channel.adsr != None:
+            adsr_config = channel.adsr
+            _, envelope = generate_adsr(self.config.fs, self.config.T_s, adsr_config.attack, adsr_config.decay, adsr_config.sustain, adsr_config.release)
+        else:
+            sig_envelope = sig
+        
+        return sig, sig_envelope, envelope
 
 
     # Filter a signal based on a filter configuration
@@ -187,13 +209,13 @@ class Synthesizer:
             start_freq = [filter.stop_freq for _ in range(len(sig))]
         if isinstance(filter.start_freq, OscillatorConfiguration):
             oscillator = filter.start_freq
-            start_freq = oscillator.const + oscillator.coef * self.get_generated_signal(oscillator.channel)
+            start_freq = oscillator.const + oscillator.coef * self.get_generated_signal(oscillator.channel)[0]
 
         if type(filter.stop_freq) == float or type(filter.stop_freq) == int:
             stop_freq = [filter.stop_freq for _ in range(len(sig))]
         if isinstance(filter.stop_freq, OscillatorConfiguration):
             oscillator = filter.stop_freq
-            stop_freq = oscillator.const + oscillator.coef * self.get_generated_signal(oscillator.channel)
+            stop_freq = oscillator.const + oscillator.coef * self.get_generated_signal(oscillator.channel)[0]
 
         match filter.filter_type:
             case "lowpass":
@@ -205,4 +227,3 @@ class Synthesizer:
             case "allpass":
                 sig, _ = allpass(sig, filter.a)
         return sig
-            

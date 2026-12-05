@@ -29,3 +29,6 @@ def generate_adsr(fs, T_s, attack, decay, sustain, release):
     corner_times  = [0, attack, attack + decay, T_s - release, T_s]
     corner_levels = [0, 1, sustain, sustain, 0]
     return t, np.interp(t, corner_times, corner_levels)
+
+def zero_pad(sig, l):
+    return np.concatenate((sig, np.zeros(l - len(sig))))
