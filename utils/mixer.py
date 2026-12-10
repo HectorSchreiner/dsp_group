@@ -13,6 +13,7 @@ class MixerConfiguration:
     fs: int = 44100
     T_s: int = 1
     tracks: list[TrackConfiguration] = field(default_factory=list)
+    envelope: AutomationCurve | None = None
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ class AutomationCurve:
 
 
 @dataclass(frozen=True)
-class EnvelopePoint:
+class AutomationPoint:
     value: float
     time: float
 
@@ -83,8 +84,10 @@ class Mixer:
 
         self.sum_sig = np.array(sum(self.envelope_signals))
         self.sum_sig = self.sum_sig / np.max(self.sum_sig)
+        self.sum_envelope = self.config.envelope.sample(self.t)
+        self.sum_envelope_sig = self.sum_sig * self.sum_envelope
 
-        wavfile.write(path, self.config.fs, self.sum_sig.astype(np.float32))
+        wavfile.write(path, self.config.fs, self.sum_envelope_sig.astype(np.float32))
 
     def show_plot(self):
         fig = plt.figure(figsize=(20, 10), layout="constrained")
@@ -111,11 +114,22 @@ class Mixer:
             top_axes.append(column)
 
         bottom_axes = []
-        ax = fig.add_subplot(gs[4, 0:len(self.config.tracks)])
-        ax.set_ylim(-1.2, 1.2)
-        ax.plot(self.t, self.sum_sig, color="b")
-        ax.set_title("Sum signal")
-        bottom_axes.append(ax)
+        for i in range(3):
+            ax = fig.add_subplot(gs[4+i, 0:len(self.config.tracks)])
+            ax.set_ylim(-1.2, 1.2)
+            match i:
+                case 0:
+                    ax.set_ylim(-1.2, 1.2)
+                    ax.plot(self.t, self.sum_sig, color="b")
+                    ax.set_title("Sum signal")
+                case 1:
+                    ax.plot(self.t, self.sum_envelope, color="b")
+                    ax.set_title("Sum envelope")
+                    ax.set_ylim(-0.2, 1.2)
+                case 2:
+                    ax.plot(self.t, self.sum_envelope_sig, color="b")
+                    ax.set_title("Sum signal with envelope")
+            bottom_axes.append(ax)
 
         plt.suptitle("Full mixer plot", fontsize=14)
         plt.show()
