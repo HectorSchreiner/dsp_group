@@ -34,7 +34,8 @@ class FilterConfiguration:
         "lowpass",
         "highpass",
         "bandpass",
-        "allpass"
+        "allpass",
+        "bandstop"
     ]
     start_freq: float | OscillatorConfiguration = 0.0
     stop_freq: float | OscillatorConfiguration = 0.0
@@ -226,4 +227,6 @@ class Synthesizer:
                 sig, _ = bandpass_butter(sig, self.config.fs, tuple(zip(start_freq, stop_freq)), filter.order)
             case "allpass":
                 sig, _ = allpass(sig, filter.a)
+            case "bandstop":
+                sig, _ = bandstop_butter(sig, self.config.fs, tuple(zip(start_freq, stop_freq)), filter.order)
         return sig

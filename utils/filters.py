@@ -10,6 +10,9 @@ def highpass_butter(sig, fs, cutoff, order=4, block_size=64):
 def bandpass_butter(sig, fs, cutoff, order=4, block_size=64):
     return butter("bandpass", sig, fs, cutoff, order=order, block_size=block_size)
 
+def bandstop_butter(sig, fs, cutoff, order=4, block_size=64):
+    return butter("bandstop", sig, fs, cutoff, order=order, block_size=block_size)
+
 # General function for butterworth filters of different types
 def butter(btype, sig, fs, cutoff, order=4, block_size=64):
     # Now supports varying cutoff

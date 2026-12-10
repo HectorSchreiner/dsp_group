@@ -24,6 +24,7 @@ class MixerFilterConfiguration:
         "lowpass",
         "highpass",
         "bandpass",
+        "bandstop",
         "allpass"
     ]
     start_freq: AutomationCurve
@@ -167,8 +168,8 @@ class Mixer:
     def get_filtered_signal(self, filter, sig):
 
         # In the case cutoff is given as an oscillator configuration generate a signal for that parameter
-        start_freq = filter.start_freq.sample()
-        stop_freq = filter.stop_freq.sample()
+        start_freq = filter.start_freq.sample(self.t)
+        stop_freq = filter.stop_freq.sample(self.t)
 
         match filter.filter_type:
             case "lowpass":
@@ -179,4 +180,6 @@ class Mixer:
                 sig, _ = bandpass_butter(sig, self.config.fs, tuple(zip(start_freq, stop_freq)), filter.order)
             case "allpass":
                 sig, _ = allpass(sig, filter.a)
+            case "bandstop":
+                sig, _ = bandstop_butter(sig, self.config.fs, tuple(zip(start_freq, stop_freq)), filter.order)
         return sig
