@@ -6,6 +6,7 @@ from typing import Literal
 from matplotlib import pyplot as plt
 import numpy as np
 from utils.utility import *
+from utils.filters import *
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,21 @@ class MixerConfiguration:
     T_s: int = 1
     tracks: list[TrackConfiguration] = field(default_factory=list)
     envelope: AutomationCurve | None = None
+    filters: list[FilterConfiguration] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class FilterConfiguration:
+    filter_type: Literal[
+        "lowpass",
+        "highpass",
+        "bandpass",
+        "allpass"
+    ]
+    start_freq: AutomationCurve
+    stop_freq: AutomationCurve
+    a: int = 0.0
+    order: int = 4
 
 
 @dataclass(frozen=True)
@@ -64,6 +80,9 @@ class Mixer:
         self.signals = []
         self.envelopes = []
         self.envelope_signals = []
+        self.sum_filtered_signals = []
+        self.sum_filter_start_automations = []
+        self.sum_filter_stop_automations = []
 
     def generate(self, path):
         self.t = get_time_vector(self.config.fs, self.config.T_s)
@@ -87,7 +106,15 @@ class Mixer:
         self.sum_envelope = self.config.envelope.sample(self.t)
         self.sum_envelope_sig = self.sum_sig * self.sum_envelope
 
+        self.sum_filtered_sig = self.sum_envelope_sig
+        for filter in self.config.filters:
+            self.sum_filtered_sig = self.get_filtered_signal(filter, self.sum_filtered_sig)
+            self.sum_filtered_signals.append(self.sum_filtered_sig)
+            self.sum_filter_start_automations.append(filter.start_freq.sample(self.t))
+            self.sum_filter_stop_automations.append(filter.stop_freq.sample(self.t))
+
         wavfile.write(path, self.config.fs, self.sum_envelope_sig.astype(np.float32))
+
 
     def show_plot(self):
         fig = plt.figure(figsize=(20, 10), layout="constrained")
@@ -133,3 +160,21 @@ class Mixer:
 
         plt.suptitle("Full mixer plot", fontsize=14)
         plt.show()
+
+    # Filter a signal based on a filter configuration
+    def get_filtered_signal(self, filter, sig):
+
+        # In the case cutoff is given as an oscillator configuration generate a signal for that parameter
+        start_freq = filter.start_freq.sample()
+        stop_freq = filter.stop_freq.sample()
+
+        match filter.filter_type:
+            case "lowpass":
+                sig, _ = lowpass_butter(sig, self.config.fs, start_freq, filter.order)
+            case "highpass":
+                sig, _ = highpass_butter(sig, self.config.fs, stop_freq, filter.order)
+            case "bandpass":
+                sig, _ = bandpass_butter(sig, self.config.fs, tuple(zip(start_freq, stop_freq)), filter.order)
+            case "allpass":
+                sig, _ = allpass(sig, filter.a)
+        return sig
