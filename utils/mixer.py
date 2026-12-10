@@ -15,11 +15,11 @@ class MixerConfiguration:
     T_s: int = 1
     tracks: list[TrackConfiguration] = field(default_factory=list)
     envelope: AutomationCurve | None = None
-    filters: list[FilterConfiguration] = field(default_factory=list)
+    filters: list[MixerFilterConfiguration] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
-class FilterConfiguration:
+class MixerFilterConfiguration:
     filter_type: Literal[
         "lowpass",
         "highpass",
