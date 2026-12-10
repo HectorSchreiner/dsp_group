@@ -10,7 +10,8 @@ def show_name(filepath: str) -> None:
 
     '''
     rate, data = wavfile.read(filepath) # Read the file
-    data = data[:, 0]   # Since stereo has two channels, we choose the left one, since we dont care about the surround sound on our coffee mug.
+    if data.ndim > 1:
+        data = data[:, 0]   # Since stereo has two channels, we choose the left one, since we dont care about the surround sound on our coffee mug.
     envelope = np.abs(hilbert(data)) ## The hilbert transformation
     plot_amount = 25
 
@@ -29,4 +30,5 @@ def show_name(filepath: str) -> None:
     plt.axis("off")
     plt.show()
 
-show_name("sounds/star_destroyer.wav")
+if __name__ == "__main__":
+    show_name("sounds/star_destroyer.wav")

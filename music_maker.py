@@ -36,7 +36,7 @@ def make_melody(path, fs=44100):
         melody.append(note)
 
     melody = np.concatenate(melody)
-    wavfile.write(path, fs, (melody * 32767).astype(np.int16))
+    wavfile.write(path, fs, melody.astype(np.float32))  # float in [-1, 1] like the other mixer tracks
 
 
 def check_melody(path):

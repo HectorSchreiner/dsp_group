@@ -89,6 +89,8 @@ class Mixer:
 
         for track in self.config.tracks:
             _, sig = wavfile.read(track.path)
+            if np.issubdtype(sig.dtype, np.integer):  # int16 files to [-1, 1] like the float tracks
+                sig = sig / np.iinfo(sig.dtype).max
             sig = np.concatenate((np.zeros(track.start * self.config.fs), sig))
             if len(sig) > len(self.t):
                 sig = sig[:len(self.t)]
