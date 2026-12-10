@@ -12,6 +12,8 @@ def generate_signal(type, f, fs, T_s, phase=0, amp=1, duty=0.5):
             return generate_triangle(f, fs, T_s, phase, amp)
         case "sawtooth":
             return generate_sawtooth(f, fs, T_s, phase, amp)
+        case "noise": 
+            return generate_noise(fs, T_s, amp)
 
 
 def generate_sinusoid(f, fs, T_s, phase, amp):
@@ -33,3 +35,10 @@ def generate_sawtooth(f, fs, T_s, phase, amp):
     t = get_time_vector(fs, T_s)
     sig = amp * (2 * ((t * f + 0.5 + phase) % 1) - 1)
     return t, sig
+
+def generate_noise(fs, T_s, amp):
+    t = get_time_vector(fs, T_s)
+    rng = np.random.default_rng(42)
+    sig = amp * rng.standard_normal(len(t))
+    return t, sig
+

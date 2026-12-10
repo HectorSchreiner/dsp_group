@@ -50,7 +50,7 @@ class MelodyConfiguration:
 # Dataclass for containing configuration parameters of a single channel
 @dataclass(frozen=True)
 class ChannelConfiguration:
-    type: Literal["sinusoid", "square", "triangle", "sawtooth"]
+    type: Literal["sinusoid", "square", "triangle", "sawtooth", "noise"]
     freq: float | MelodyConfiguration = 0.0
     amp: float = 1.0
     phase: float = 0.0
@@ -206,7 +206,7 @@ class Synthesizer:
 
         # In the case cutoff is given as an oscillator configuration generate a signal for that parameter
         if type(filter.start_freq) == float or type(filter.start_freq) == int:
-            start_freq = [filter.stop_freq for _ in range(len(sig))]
+            start_freq = [filter.start_freq for _ in range(len(sig))]
         if isinstance(filter.start_freq, OscillatorConfiguration):
             oscillator = filter.start_freq
             start_freq = oscillator.const + oscillator.coef * self.get_generated_signal(oscillator.channel)[0]
